@@ -1,11 +1,11 @@
 import { v2 as cloudinary } from "cloudinary";
 import fs from "fs";
 import dotenv from "dotenv";
+import { ApiError } from "./ApiError.js";
 
 dotenv.config({
   path: "./.env",
 });
-
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -13,32 +13,74 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-const uploadOnCloudinary = async (localFilePath) => {
+// safely remove temporary local file from disk if it exists
+const removeLocalFile = (localFilePath) => {
   try {
-    if (!localFilePath) return null;
-    //upload the file
-    const response = await cloudinary.uploader.upload(localFilePath, {
-      resource_type: "auto",
-    });
-    // console.log("file is uploaded on cloudinary", response.result);
-    return response;
-  } catch (error) {
-    fs.unlinkSync(localFilePath); //remove the locally saved file as the operation failed
-    return null;
+    if (localFilePath && fs.existsSync(localFilePath)) {
+      fs.unlinkSync(localFilePath);
+    }
+  } catch (cleanupError) {
+    console.error("Failed to remove temp file:", cleanupError);
   }
 };
 
-const deleteFromCloudinary = async (publicId)=>{
+// extract Cloudinary public_id from a full secure/http Cloudinary URL
+const extractCloudinaryPublicId = (fileUrl) => {
+  if (!fileUrl || typeof fileUrl !== "string") return null;
+
+  const uploadMarker = "/upload/";
+  const uploadIdx = fileUrl.indexOf(uploadMarker);
+  if (uploadIdx === -1) {
+    return fileUrl.split("/").pop()?.split(".")[0] || null;
+  }
+
+  const afterUpload = fileUrl.slice(uploadIdx + uploadMarker.length);
+  // strip optional version segment like v1700000000/ and file extension
+  const withoutVersion = afterUpload.replace(/^v\d+\//, "");
+  return withoutVersion.replace(/\.[^/.]+$/, "");
+};
+
+const uploadOnCloudinary = async (localFilePath) => {
   try {
-    const response = await cloudinary.uploader.destroy(publicId,{
-      resource_type:"image"
-    })
-    console.log("file is deleted from cloudinary",response.result)
+    if (!localFilePath) return null;
+
+    // upload the file to Cloudinary
+    const response = await cloudinary.uploader.upload(localFilePath, {
+      resource_type: "auto",
+    });
+
     return response;
   } catch (error) {
-    throw new ApiError(500, "Error while deleting the file from cloudinary");
     return null;
+  } finally {
+    // remove the locally saved temporary file after upload attempt
+    removeLocalFile(localFilePath);
   }
-}
+};
 
-export { uploadOnCloudinary, deleteFromCloudinary };
+const deleteFromCloudinary = async (
+  publicId,
+  resourceTypeOrOptions = "image"
+) => {
+  try {
+    if (!publicId) return null;
+
+    const resourceType =
+      typeof resourceTypeOrOptions === "string"
+        ? resourceTypeOrOptions
+        : resourceTypeOrOptions?.resource_type || "image";
+
+    const response = await cloudinary.uploader.destroy(publicId, {
+      resource_type: resourceType,
+    });
+
+    return response;
+  } catch (error) {
+    throw new ApiError(
+      500,
+      error?.message || "Error while deleting the file from cloudinary"
+    );
+  }
+};
+
+export { uploadOnCloudinary, deleteFromCloudinary, extractCloudinaryPublicId };
