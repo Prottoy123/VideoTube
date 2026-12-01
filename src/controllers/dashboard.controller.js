@@ -163,8 +163,8 @@ const getChannelVideos = asyncHandler(async (req, res) => {
     },
     {
       $project: {
-        videoFIle: 1,
-        thumdbnail: 1,
+        videoFile: 1,
+        thumbnail: 1,
         title: 1,
         description: 1,
         duration: 1,
