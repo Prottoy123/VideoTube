@@ -6,7 +6,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 // controller to toggle subscription (subscribe / unsubscribe)
-const toggleSubscription = asyncHandler(async (req, res) => {
+const toggleSubscription = asyncHandler(async (req, res) => {SS
   const { channelId } = req.params;
 
   // validation - check if channelId is valid
