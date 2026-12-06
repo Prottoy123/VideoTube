@@ -53,7 +53,7 @@ const userSchema = new Schema(
 
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
-  this.password = await bcrypt.hash(this.password, 10);; // this is used to hash the password before saving it to the database. bcrypt.hash takes two parameters, first is the password and second is the salt rounds which is used to generate the salt for hashing. here we are using 10 salt rounds which is a good number for hashing the password.
+  this.password = await bcrypt.hash(this.password, 10); // this is used to hash the password before saving it to the database. bcrypt.hash takes two parameters, first is the password and second is the salt rounds which is used to generate the salt for hashing. here we are using 10 salt rounds which is a good number for hashing the password.
 });
 
 userSchema.methods.isPasswordCorrect = async function (password) {
@@ -61,12 +61,13 @@ userSchema.methods.isPasswordCorrect = async function (password) {
 };
 
 userSchema.methods.generateAccessToken = function () {
-  return jwt.sign(  //jwt.sign is used to generate the access token and refresh token. it takes three parameters, first is the payload, second is the secret key and third is the options like expiresIn.
+  return jwt.sign(
+    //jwt.sign is used to generate the access token and refresh token. it takes three parameters, first is the payload, second is the secret key and third is the options like expiresIn.
     {
       _id: this._id,
       email: this.email,
       username: this.username,
-      fullName: this.fullname,
+      fullName: this.fullName,
     },
     process.env.ACCESS_TOKEN_SECRET,
     {
