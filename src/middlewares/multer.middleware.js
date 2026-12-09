@@ -1,12 +1,18 @@
 import multer from "multer";
+import fs from "fs";
 
-const storage = multer.diskStorage({ // this is used to set the storage engine for multer. multer.diskStorage is used to store the uploaded files on the disk. it takes an object as a parameter which has two properties, destination and filename. destination is used to set the destination folder where the uploaded files will be stored and filename is used to set the name of the uploaded file.
-  destination: function (req, file, cb) { // this is used to set the destination folder where the uploaded files will be stored. cb is a callback function which takes two parameters, first is the error and second is the destination folder path. here we are setting the destination folder path to ./public/temp which means that the uploaded files will be stored in the temp folder inside the public folder.
-    cb(null, "./public/temp");
+const TEMP_DIR = "./public/temp";
+
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    fs.mkdirSync(TEMP_DIR, { recursive: true });
+    cb(null, TEMP_DIR);
   },
-  filename: function (req, file, cb) { //
-    cb(null, file.originalname);
+  filename: function (req, file, cb) {
+    // prevent filename collisions across concurrent uploads
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    cb(null, `${uniqueSuffix}-${file.originalname}`);
   },
 });
 
-export const upload = multer({ storage: storage });
+export const upload = multer({ storage });
