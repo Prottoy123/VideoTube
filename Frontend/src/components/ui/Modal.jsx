@@ -38,7 +38,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs dark:bg-black/70"
       role="dialog"
       aria-modal="true"
       aria-label={title || "Dialog"}
@@ -47,16 +47,18 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl ${SIZE_CLASSES[size] || SIZE_CLASSES.md}`}
+        className={`w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] ${SIZE_CLASSES[size] || SIZE_CLASSES.md}`}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
-          <h2 className="text-base font-semibold text-zinc-100">{title}</h2>
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
+            {title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="cursor-pointer rounded-lg p-1 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+            className="cursor-pointer rounded-lg p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
           >
             <X className="h-5 w-5" />
           </button>
