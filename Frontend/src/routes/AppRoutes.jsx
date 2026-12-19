@@ -1,8 +1,10 @@
 import { Route, Routes } from "react-router-dom";
 import { MainLayout } from "../components/layout/MainLayout";
 import Home from "../pages/Home";
+import Login from "../pages/Login";
 import { NotFound } from "../pages/NotFound";
 import { PlaceholderPage } from "../pages/PlaceholderPage";
+import Register from "../pages/Register";
 import { APP_ROUTES } from "../utils/constants";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { PublicOnlyRoute } from "./PublicOnlyRoute";
@@ -11,28 +13,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route element={<PublicOnlyRoute />}>
-        <Route
-          path={APP_ROUTES.LOGIN}
-          element={
-            <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-4">
-              <PlaceholderPage
-                title="Sign In"
-                description="Login form will connect to AuthContext and POST /users/login."
-              />
-            </main>
-          }
-        />
-        <Route
-          path={APP_ROUTES.REGISTER}
-          element={
-            <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-4">
-              <PlaceholderPage
-                title="Create Account"
-                description="Registration form will connect to POST /users/register with avatar upload."
-              />
-            </main>
-          }
-        />
+        <Route path={APP_ROUTES.LOGIN} element={<Login />} />
+        <Route path={APP_ROUTES.REGISTER} element={<Register />} />
       </Route>
 
       <Route element={<MainLayout />}>
