@@ -15,7 +15,7 @@ export function Avatar({ src, name = "", size = "md", className = "" }) {
 
   return (
     <div
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-800 bg-zinc-800 font-semibold text-zinc-200 select-none ${SIZE_CLASSES[size] || SIZE_CLASSES.md} ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--border-subtle)] bg-[var(--bg-muted)] font-semibold text-[var(--text-primary)] select-none ${SIZE_CLASSES[size] || SIZE_CLASSES.md} ${className}`}
     >
       {showImage ? (
         <img

@@ -1,8 +1,11 @@
 export { Avatar } from "./Avatar";
+export { BrandLogo } from "./BrandLogo";
 export { Button } from "./Button";
 export { EmptyState } from "./EmptyState";
 export { ErrorState } from "./ErrorState";
 export { Input } from "./Input";
 export { Modal } from "./Modal";
+export { PasswordInput } from "./PasswordInput";
 export { FullPageLoader, Spinner } from "./Spinner";
 export { Textarea } from "./Textarea";
+export { ThemeToggle } from "./ThemeToggle";
