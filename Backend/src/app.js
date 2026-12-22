@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import mongoose from "mongoose";
 import { ApiError } from "./utils/ApiError.js";
 
 const app = express();
@@ -30,6 +31,20 @@ import dashboardRouter from "./routes/dashboard.routes.js";
 
 // routes declaration
 app.use("/api/v1/healthcheck", healthcheckRouter);
+
+// Fail fast with 503 on DB-backed routes when MongoDB is disconnected
+app.use("/api/v1", (req, res, next) => {
+  if (mongoose.connection.readyState === 1) {
+    return next();
+  }
+  return next(
+    new ApiError(
+      503,
+      "Database connection unavailable. Please check MONGODB_URL in Backend/.env."
+    )
+  );
+});
+
 app.use("/api/v1/users", userRouter);
 app.use("/api/v1/tweets", tweetRouter);
 app.use("/api/v1/subscriptions", subscriptionRouter);

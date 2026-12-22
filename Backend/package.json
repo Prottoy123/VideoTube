@@ -11,7 +11,7 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "dev": "nodemon src/index.js"
+    "dev": "nodemon -e js,mjs,cjs,json,env src/index.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

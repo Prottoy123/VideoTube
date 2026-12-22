@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import mongoose from "mongoose";
 import connectDB from "./db/index.js";
 import { app } from "./app.js";
 
@@ -7,38 +8,26 @@ dotenv.config({
 });
 
 const port = process.env.PORT || 8000;
+const DB_RETRY_INTERVAL_MS = 10000;
 
-connectDB()
-.then(()=>{
-    app.listen(port, ()=>{
-        console.log(`server is running at port: ${port}`);
-    })
-})
-.catch((err)=>{
-    console.log("MOngo db connection failed !!!", err);
-    
-})
+app.listen(port, () => {
+  console.log(`Server is running at port: ${port}`);
+});
 
-/*
+let isConnecting = false;
 
-import express from "express"
-const app = express()
-(async ()=>{
-    try {
-       await mongoose.connect(`${process.env.
-        MONGODB_URL}/${DB_NAME}`)
-        app.on("error",()=>{
-            console.log("ERR:",error)
-            throw error
-        })
+async function ensureDbConnection() {
+  if (isConnecting || mongoose.connection.readyState === 1) {
+    return;
+  }
 
-        app.listen(process.env.PORT,()+>{
-            console.log(`App is listeing on port ${process.env.PORT}`)
-        })
-    } catch (error) {
-        console.error("Error:",error)
-        throw err 
-    }
-})()
+  isConnecting = true;
+  const connected = await connectDB();
+  isConnecting = false;
 
-*/
+  if (!connected) {
+    setTimeout(ensureDbConnection, DB_RETRY_INTERVAL_MS);
+  }
+}
+
+ensureDbConnection();
