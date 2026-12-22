@@ -1,179 +1,310 @@
-import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  Clapperboard,
-  Clock,
-  ListVideo,
-  MessageSquareText,
-  RefreshCw,
-  Users,
-} from "lucide-react";
-import { checkHealth } from "../api/healthcheck.api";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowDownUp, Film, Plus, SearchX, X } from "lucide-react";
+import { getAllVideos } from "../api/video.api";
 import { Button } from "../components/ui/Button";
-import { useAsync } from "../hooks/useAsync";
+import { EmptyState } from "../components/ui/EmptyState";
+import { ErrorState } from "../components/ui/ErrorState";
+import { VideoCard, VideoCardSkeleton } from "../components/video";
 import { useAuth } from "../hooks/useAuth";
-import { APP_ROUTES } from "../utils/constants";
+import { useToast } from "../hooks/useToast";
+import {
+  APP_ROUTES,
+  DEFAULT_PAGINATION,
+  VIDEO_SORT_OPTIONS,
+} from "../utils/constants";
+import { getApiErrorMessage } from "../utils/validators";
 
-const QUICK_SPACES = [
-  {
-    to: APP_ROUTES.STUDIO,
-    title: "Creator Studio",
-    description: "Publish videos, track analytics, and manage your uploads.",
-    icon: Clapperboard,
-  },
-  {
-    to: APP_ROUTES.SUBSCRIPTIONS,
-    title: "Following",
-    description: "Catch up with creators and channels you follow.",
-    icon: Users,
-  },
-  {
-    to: APP_ROUTES.PLAYLISTS,
-    title: "Playlists",
-    description: "Curate collections and organize videos by topic.",
-    icon: ListVideo,
-  },
-  {
-    to: APP_ROUTES.TWEETS,
-    title: "Community",
-    description: "Share short creator updates and join discussions.",
-    icon: MessageSquareText,
-  },
-];
+const SKELETON_COUNT = 8;
+
+function resolveSortOption(sortBy, sortType) {
+  return (
+    VIDEO_SORT_OPTIONS.find(
+      (option) => option.sortBy === sortBy && option.sortType === sortType
+    ) || VIDEO_SORT_OPTIONS[0]
+  );
+}
 
 function Home() {
-  const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
-  const {
-    data: healthData,
-    error: healthError,
-    isLoading: isHealthLoading,
-    execute: recheckHealth,
-  } = useAsync(checkHealth, { immediate: true });
+  const { isAuthenticated } = useAuth();
+  const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const query = (searchParams.get("q") || "").trim();
+  const activeSort = resolveSortOption(
+    searchParams.get("sortBy"),
+    searchParams.get("sortType")
+  );
+  const { sortBy, sortType } = activeSort;
+
+  const [reloadKey, setReloadKey] = useState(0);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+
+  const requestKey = `${query}|${sortBy}|${sortType}|${reloadKey}`;
+  const [feed, setFeed] = useState({
+    resolvedKey: "",
+    docs: [],
+    page: 1,
+    totalDocs: 0,
+    hasNextPage: false,
+    error: "",
+  });
+
+  const isInitialLoading = feed.resolvedKey !== requestKey;
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function fetchInitialVideos() {
+      try {
+        const data = await getAllVideos({
+          page: 1,
+          limit: DEFAULT_PAGINATION.limit,
+          ...(query ? { query } : {}),
+          sortBy,
+          sortType,
+        });
+
+        if (ignore) return;
+
+        setFeed({
+          resolvedKey: requestKey,
+          docs: Array.isArray(data?.docs) ? data.docs : [],
+          page: Number(data?.page) || 1,
+          totalDocs: Number(data?.totalDocs) || 0,
+          hasNextPage: Boolean(data?.hasNextPage),
+          error: "",
+        });
+      } catch (err) {
+        if (ignore) return;
+
+        setFeed({
+          resolvedKey: requestKey,
+          docs: [],
+          page: 1,
+          totalDocs: 0,
+          hasNextPage: false,
+          error: getApiErrorMessage(err, "Could not load videos right now."),
+        });
+      }
+    }
+
+    fetchInitialVideos();
+
+    return () => {
+      ignore = true;
+    };
+  }, [query, sortBy, sortType, requestKey]);
+
+  function handleSortChange(option) {
+    const nextParams = new URLSearchParams(searchParams);
+    if (
+      option.sortBy === VIDEO_SORT_OPTIONS[0].sortBy &&
+      option.sortType === VIDEO_SORT_OPTIONS[0].sortType
+    ) {
+      nextParams.delete("sortBy");
+      nextParams.delete("sortType");
+    } else {
+      nextParams.set("sortBy", option.sortBy);
+      nextParams.set("sortType", option.sortType);
+    }
+    setSearchParams(nextParams);
+  }
+
+  function handleClearSearch() {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("q");
+    setSearchParams(nextParams);
+  }
+
+  async function handleLoadMore() {
+    if (isLoadingMore || isInitialLoading || !feed.hasNextPage) return;
+
+    const activeKey = requestKey;
+    const nextPage = feed.page + 1;
+    setIsLoadingMore(true);
+
+    try {
+      const data = await getAllVideos({
+        page: nextPage,
+        limit: DEFAULT_PAGINATION.limit,
+        ...(query ? { query } : {}),
+        sortBy,
+        sortType,
+      });
+
+      const incomingDocs = Array.isArray(data?.docs) ? data.docs : [];
+      setFeed((prev) => {
+        if (prev.resolvedKey !== activeKey) return prev;
+        const seenIds = new Set(prev.docs.map((item) => item._id));
+        const uniqueIncoming = incomingDocs.filter(
+          (item) => item?._id && !seenIds.has(item._id)
+        );
+        return {
+          ...prev,
+          docs: [...prev.docs, ...uniqueIncoming],
+          page: Number(data?.page) || nextPage,
+          totalDocs: Number(data?.totalDocs) || prev.totalDocs,
+          hasNextPage: Boolean(data?.hasNextPage),
+        };
+      });
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to load more videos."));
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }
 
   return (
-    <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)] sm:p-9">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl dark:bg-indigo-500/15"
-        />
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  isHealthLoading
-                    ? "bg-slate-400"
-                    : healthError
-                      ? "bg-amber-500"
-                      : "bg-emerald-500"
-                }`}
-              />
-              <span>
-                {isHealthLoading
-                  ? "Connecting to API..."
-                  : healthError
-                    ? "Backend offline"
-                    : `Server ${healthData?.status || "Online"}`}
+    <div className="space-y-6">
+      <section className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+              {query ? `Results for "${query}"` : "Discover"}
+            </h1>
+            {!isInitialLoading && !feed.error && (
+              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]">
+                {feed.totalDocs} {feed.totalDocs === 1 ? "video" : "videos"}
               </span>
+            )}
+            {query && (
               <button
                 type="button"
-                onClick={() => recheckHealth().catch(() => {})}
-                disabled={isHealthLoading}
-                aria-label="Refresh server status"
-                className="ml-0.5 cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                onClick={handleClearSearch}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
               >
-                <RefreshCw
-                  className={`h-3 w-3 ${isHealthLoading ? "animate-spin" : ""}`}
-                />
+                <X className="h-3 w-3" />
+                Clear search
               </button>
-            </div>
-
-            <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-              {isAuthenticated
-                ? `Welcome back, ${user?.fullName || user?.username}`
-                : "Stories, ideas, and creators in one calm space."}
-            </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
-              {isAuthenticated
-                ? "Your studio, playlists, watch history, and community posts are synced and ready."
-                : "Discover independent videos, follow favorite channels, and curate playlists in bright or dark mode."}
-            </p>
+            )}
           </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-            {!isAuthLoading &&
-              (isAuthenticated ? (
-                <>
-                  <Link to={APP_ROUTES.STUDIO}>
-                    <Button variant="primary" size="md" className="rounded-full">
-                      Open Studio
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  </Link>
-                  <Link to={APP_ROUTES.HISTORY}>
-                    <Button variant="secondary" size="md" className="rounded-full">
-                      <Clock className="h-4 w-4" />
-                      Watch History
-                    </Button>
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <Link to={APP_ROUTES.LOGIN}>
-                    <Button variant="secondary" size="md" className="rounded-full">
-                      Sign in
-                    </Button>
-                  </Link>
-                  <Link to={APP_ROUTES.REGISTER}>
-                    <Button variant="primary" size="md" className="rounded-full">
-                      Get started
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  </Link>
-                </>
-              ))}
-          </div>
+          <p className="text-sm text-[var(--text-muted)]">
+            {query
+              ? "Showing published videos matching your search."
+              : "Watch fresh uploads and curated stories from creators."}
+          </p>
         </div>
-      </section>
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            Workspace Spaces
-          </h2>
-          <span className="text-xs text-[var(--text-muted)]">
-            Video discovery feed coming in Feature 2
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 hidden items-center gap-1 text-xs font-medium text-[var(--text-muted)] sm:inline-flex">
+            <ArrowDownUp className="h-3.5 w-3.5" />
+            Sort
           </span>
-        </div>
+          <div
+            role="group"
+            aria-label="Sort videos"
+            className="flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xs"
+          >
+            {VIDEO_SORT_OPTIONS.map((option) => {
+              const isSelected =
+                option.sortBy === activeSort.sortBy &&
+                option.sortType === activeSort.sortType;
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {QUICK_SPACES.map(({ to, title, description, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
-            >
-              <div>
-                <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                  {title}
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                  {description}
-                </p>
-              </div>
-
-              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
-                Open
-                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-          ))}
+              return (
+                <button
+                  key={`${option.sortBy}-${option.sortType}`}
+                  type="button"
+                  onClick={() => handleSortChange(option)}
+                  aria-pressed={isSelected}
+                  className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                    isSelected
+                      ? "bg-[var(--accent)] text-white shadow-2xs"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
+
+      {isInitialLoading ? (
+        <section
+          aria-label="Loading videos"
+          className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        >
+          {Array.from({ length: SKELETON_COUNT }).map((_, index) => (
+            <VideoCardSkeleton key={index} />
+          ))}
+        </section>
+      ) : feed.error ? (
+        <ErrorState
+          title="Unable to load videos"
+          message={feed.error}
+          onRetry={() => setReloadKey((prev) => prev + 1)}
+        />
+      ) : feed.docs.length === 0 ? (
+        query ? (
+          <EmptyState
+            icon={SearchX}
+            title="No matching videos"
+            description={`No published videos matched "${query}". Try a different keyword or clear the search filter.`}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                className="rounded-full"
+                onClick={handleClearSearch}
+              >
+                Clear search
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={Film}
+            title="No videos published yet"
+            description="When creators publish videos, they will appear here ready to watch."
+            action={
+              isAuthenticated ? (
+                <Link to={APP_ROUTES.STUDIO}>
+                  <Button variant="primary" size="sm" className="rounded-full">
+                    <Plus className="h-4 w-4" />
+                    Upload first video
+                  </Button>
+                </Link>
+              ) : (
+                <Link to={APP_ROUTES.REGISTER}>
+                  <Button variant="primary" size="sm" className="rounded-full">
+                    Create account to upload
+                  </Button>
+                </Link>
+              )
+            }
+          />
+        )
+      ) : (
+        <>
+          <section
+            aria-label="Video feed"
+            className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          >
+            {feed.docs.map((video) => (
+              <VideoCard key={video._id} video={video} />
+            ))}
+          </section>
+
+          {feed.hasNextPage && (
+            <div className="flex flex-col items-center gap-2 pt-4">
+              <p className="text-xs text-[var(--text-muted)]">
+                Showing {feed.docs.length} of {feed.totalDocs} videos
+              </p>
+              <Button
+                variant="secondary"
+                size="md"
+                className="rounded-full"
+                isLoading={isLoadingMore}
+                onClick={handleLoadMore}
+              >
+                {isLoadingMore ? "Loading..." : "Load more videos"}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
