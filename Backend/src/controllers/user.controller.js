@@ -71,13 +71,15 @@ const registerUser = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Avatar file is required");
   }
 
-  const avatar = await uploadOnCloudinary(avatarLocalPath);
-  const coverImage = coverImageLocalPath
-    ? await uploadOnCloudinary(coverImageLocalPath)
-    : null;
+  const [avatar, coverImage] = await Promise.all([
+    uploadOnCloudinary(avatarLocalPath),
+    coverImageLocalPath
+      ? uploadOnCloudinary(coverImageLocalPath)
+      : Promise.resolve(null),
+  ]);
 
   if (!avatar?.url) {
-    throw new ApiError(400, "Avatar file is required");
+    throw new ApiError(500, "Failed to upload avatar image. Please try again.");
   }
 
   // create user entry in db
