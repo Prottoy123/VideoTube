@@ -1,4 +1,6 @@
 import mongoose, { isValidObjectId } from "mongoose";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { Video } from "../models/video.models.js";
 import { User } from "../models/user.models.js";
 import { Comment } from "../models/comment.models.js";
@@ -17,6 +19,53 @@ const ALLOWED_SORT_FIELDS = ["createdAt", "views", "duration", "title"];
 
 // escape special regex characters in user search queries
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const MIME_EXTENSION_MAP = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/ogg": "ogg",
+  "video/quicktime": "mov",
+  "video/x-matroska": "mkv",
+};
+
+const sanitizeDownloadName = (title, fallback = "videotube-video") => {
+  if (!title || typeof title !== "string") return fallback;
+  const cleaned = title
+    .trim()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 60);
+  return cleaned || fallback;
+};
+
+const normalizeVideoSourceUrl = (rawUrl) => {
+  try {
+    const parsed = new URL(rawUrl);
+    if (
+      parsed.hostname.endsWith("cloudinary.com") &&
+      parsed.protocol === "http:"
+    ) {
+      parsed.protocol = "https:";
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+};
+
+const resolveVideoExtension = (sourceUrl, contentType = "") => {
+  try {
+    const pathname = new URL(sourceUrl).pathname;
+    const match = pathname.match(/\.([a-zA-Z0-9]{2,5})$/);
+    if (match?.[1]) return match[1].toLowerCase();
+  } catch {
+    // ignore URL parse failure and fall back to content-type
+  }
+
+  const normalizedMime = contentType.split(";")[0].trim().toLowerCase();
+  return MIME_EXTENSION_MAP[normalizedMime] || "mp4";
+};
 
 const getAllVideos = asyncHandler(async (req, res) => {
   const {
@@ -450,6 +499,100 @@ const togglePublishStatus = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, toggledVideo, "Publish status changed"));
 });
 
+const downloadVideo = asyncHandler(async (req, res) => {
+  const { videoId } = req.params;
+
+  if (!videoId || !isValidObjectId(videoId)) {
+    throw new ApiError(400, "Invalid Video ID");
+  }
+
+  const foundVideo = await Video.findById(videoId).select(
+    "title videoFile isPublished owner"
+  );
+  if (!foundVideo) {
+    throw new ApiError(404, "Video does not exist");
+  }
+
+  if (
+    !foundVideo.isPublished &&
+    foundVideo.owner?.toString() !== req.user?._id?.toString()
+  ) {
+    throw new ApiError(
+      403,
+      "This video is private and only accessible by the owner"
+    );
+  }
+
+  if (!foundVideo.videoFile) {
+    throw new ApiError(404, "Video file is not available");
+  }
+
+  const sourceUrl = normalizeVideoSourceUrl(foundVideo.videoFile);
+  const abortController = new AbortController();
+
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  });
+
+  let upstream;
+  try {
+    upstream = await fetch(sourceUrl, {
+      method: req.method === "HEAD" ? "HEAD" : "GET",
+      signal: abortController.signal,
+    });
+  } catch (err) {
+    if (abortController.signal.aborted || err?.name === "AbortError") {
+      return;
+    }
+    throw new ApiError(502, "Unable to reach video storage for download");
+  }
+
+  if (!upstream.ok) {
+    throw new ApiError(502, "Failed to retrieve video file from storage");
+  }
+
+  const contentType = upstream.headers.get("content-type") || "video/mp4";
+  const contentLength = upstream.headers.get("content-length");
+  const ext = resolveVideoExtension(sourceUrl, contentType);
+  const baseName = sanitizeDownloadName(foundVideo.title);
+  const filename = `${baseName}.${ext}`;
+
+  res.setHeader("Content-Type", contentType);
+  if (contentLength) {
+    res.setHeader("Content-Length", contentLength);
+  }
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+  );
+  res.setHeader("Cache-Control", "private, max-age=300");
+
+  if (req.method === "HEAD") {
+    return res.status(200).end();
+  }
+
+  if (!upstream.body) {
+    throw new ApiError(502, "Empty video stream received");
+  }
+
+  try {
+    await pipeline(Readable.fromWeb(upstream.body), res);
+  } catch (err) {
+    if (
+      abortController.signal.aborted ||
+      err?.name === "AbortError" ||
+      err?.code === "ERR_STREAM_PREMATURE_CLOSE"
+    ) {
+      return;
+    }
+    if (!res.headersSent) {
+      throw new ApiError(502, "Interrupted while streaming video download");
+    }
+  }
+});
+
 export {
   getAllVideos,
   publishAVideo,
@@ -457,4 +600,5 @@ export {
   updateVideo,
   deleteVideo,
   togglePublishStatus,
+  downloadVideo,
 };
