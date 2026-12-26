@@ -1,7 +1,11 @@
 import apiClient, { unwrapResponse } from "./axios";
-import { API_ROUTES } from "../utils/constants";
+import { API_BASE_URL, API_ROUTES } from "../utils/constants";
 
 const VIDEOS_URL = API_ROUTES.VIDEOS;
+
+export function getVideoDownloadUrl(videoId) {
+  return `${API_BASE_URL}${VIDEOS_URL}/download/${encodeURIComponent(videoId)}`;
+}
 
 /**
  * Fetch paginated published videos (`{ docs, totalDocs, page, limit, totalPages, ... }`).
