@@ -1,11 +1,16 @@
 import { v2 as cloudinary } from "cloudinary";
 import fs from "fs";
+import https from "https";
 import dotenv from "dotenv";
 import { ApiError } from "./ApiError.js";
 
 dotenv.config({
   path: "./.env",
 });
+
+// Node 19+ defaults https.globalAgent to keepAlive=true, which can trigger 499 Request Timeout
+// on multipart stream uploads to Cloudinary; use a dedicated non-keepAlive agent for uploads.
+const cloudinaryHttpsAgent = new https.Agent({ keepAlive: false });
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -47,10 +52,16 @@ const uploadOnCloudinary = async (localFilePath) => {
     // upload the file to Cloudinary
     const response = await cloudinary.uploader.upload(localFilePath, {
       resource_type: "auto",
+      agent: cloudinaryHttpsAgent,
+      timeout: 120000,
     });
 
     return response;
   } catch (error) {
+    console.error(
+      "Cloudinary upload error:",
+      error?.error?.message || error?.message || error
+    );
     return null;
   } finally {
     // remove the locally saved temporary file after upload attempt
@@ -72,6 +83,7 @@ const deleteFromCloudinary = async (
 
     const response = await cloudinary.uploader.destroy(publicId, {
       resource_type: resourceType,
+      agent: cloudinaryHttpsAgent,
     });
 
     return response;

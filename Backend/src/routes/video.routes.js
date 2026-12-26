@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   deleteVideo,
+  downloadVideo,
   getAllVideos,
   getVideoById,
   publishAVideo,
@@ -29,6 +30,8 @@ router
     ]),
     publishAVideo
   );
+
+router.route("/download/:videoId").get(optionalVerifyJWT, downloadVideo);
 
 router
   .route("/:videoId")
