@@ -169,6 +169,7 @@ function Register() {
     setSubmitError("");
 
     if (!validateForm()) {
+      toast.error("Please fix the highlighted fields before continuing.");
       return;
     }
 
@@ -187,9 +188,12 @@ function Register() {
     try {
       await register(formData);
     } catch (error) {
-      setSubmitError(
-        getApiErrorMessage(error, "Failed to create account. Please try again.")
+      const message = getApiErrorMessage(
+        error,
+        "Failed to create account. Please try again."
       );
+      setSubmitError(message);
+      toast.error(message);
       setIsSubmitting(false);
       return;
     }

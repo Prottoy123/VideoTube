@@ -55,9 +55,12 @@ function Login() {
       toast.success("Signed in successfully");
       navigate(redirectTo, { replace: true });
     } catch (error) {
-      setSubmitError(
-        getApiErrorMessage(error, "Invalid credentials. Please try again.")
+      const message = getApiErrorMessage(
+        error,
+        "Invalid credentials. Please try again."
       );
+      setSubmitError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

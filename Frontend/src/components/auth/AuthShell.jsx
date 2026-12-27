@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, ArrowLeft } from "lucide-react";
 import { APP_ROUTES } from "../../utils/constants";
@@ -12,6 +13,14 @@ export function AuthShell({
   maxWidthClass = "max-w-md",
   children,
 }) {
+  const errorRef = useRef(null);
+
+  useEffect(() => {
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [error]);
+
   return (
     <main className="relative flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <div
@@ -50,6 +59,7 @@ export function AuthShell({
 
           {error && (
             <div
+              ref={errorRef}
               role="alert"
               className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-300"
             >
