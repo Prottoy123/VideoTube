@@ -5,6 +5,7 @@ import Login from "../pages/Login";
 import { NotFound } from "../pages/NotFound";
 import { PlaceholderPage } from "../pages/PlaceholderPage";
 import Register from "../pages/Register";
+import Watch from "../pages/Watch";
 import { APP_ROUTES } from "../utils/constants";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { PublicOnlyRoute } from "./PublicOnlyRoute";
@@ -19,15 +20,7 @@ function AppRoutes() {
 
       <Route element={<MainLayout />}>
         <Route path={APP_ROUTES.HOME} element={<Home />} />
-        <Route
-          path={APP_ROUTES.WATCH}
-          element={
-            <PlaceholderPage
-              title="Watch Video"
-              description="Video player, likes, subscriptions, and comments will be rendered here."
-            />
-          }
-        />
+        <Route path={APP_ROUTES.WATCH} element={<Watch />} />
         <Route
           path={APP_ROUTES.CHANNEL}
           element={
