@@ -2,6 +2,7 @@ import multer from "multer";
 import fs from "fs";
 
 const TEMP_DIR = "./public/temp";
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
@@ -15,4 +16,9 @@ const storage = multer.diskStorage({
   },
 });
 
-export const upload = multer({ storage });
+export const upload = multer({
+  storage,
+  limits: {
+    fileSize: MAX_UPLOAD_BYTES,
+  },
+});
