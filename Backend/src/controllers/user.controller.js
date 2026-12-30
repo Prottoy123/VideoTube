@@ -10,9 +10,12 @@ import {
 } from "../utils/cloudinary.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
+const isProduction = process.env.NODE_ENV === "production";
+
 const cookieOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  secure: isProduction,
+  sameSite: isProduction ? "none" : "lax",
 };
 
 const generateAccessAndRefreshTokens = async (userId) => {
@@ -78,19 +81,35 @@ const registerUser = asyncHandler(async (req, res) => {
       : Promise.resolve(null),
   ]);
 
-  if (!avatar?.url) {
+  if (!avatar?.url && !avatar?.secure_url) {
+    if (coverImage?.public_id) {
+      await deleteFromCloudinary(coverImage.public_id).catch(() => {});
+    }
     throw new ApiError(500, "Failed to upload avatar image. Please try again.");
   }
 
-  // create user entry in db
-  const user = await User.create({
-    fullName: fullName.trim(),
-    email: normalizedEmail,
-    avatar: avatar.url,
-    coverImage: coverImage?.url || "",
-    password,
-    username: normalizedUsername,
-  });
+  let user;
+  try {
+    // create user entry in db
+    user = await User.create({
+      fullName: fullName.trim(),
+      email: normalizedEmail,
+      avatar: avatar.secure_url || avatar.url,
+      coverImage: coverImage?.secure_url || coverImage?.url || "",
+      password,
+      username: normalizedUsername,
+    });
+  } catch (createError) {
+    await Promise.all([
+      avatar?.public_id
+        ? deleteFromCloudinary(avatar.public_id).catch(() => {})
+        : Promise.resolve(),
+      coverImage?.public_id
+        ? deleteFromCloudinary(coverImage.public_id).catch(() => {})
+        : Promise.resolve(),
+    ]);
+    throw createError;
+  }
 
   // remove password and refresh token field from response
   const createdUser = await User.findById(user._id).select(
@@ -320,16 +339,17 @@ const updateUserAvatar = asyncHandler(async (req, res) => {
   }
 
   const avatar = await uploadOnCloudinary(avatarLocalpath);
+  const avatarUrl = avatar?.secure_url || avatar?.url;
 
-  if (!avatar?.url) {
-    throw new ApiError(400, "Error while uploading avatar");
+  if (!avatarUrl) {
+    throw new ApiError(500, "Error while uploading avatar");
   }
 
   const user = await User.findByIdAndUpdate(
     req.user?._id,
     {
       $set: {
-        avatar: avatar.url,
+        avatar: avatarUrl,
       },
     },
     { new: true }
@@ -358,16 +378,17 @@ const updateUserCoverImage = asyncHandler(async (req, res) => {
   }
 
   const coverImage = await uploadOnCloudinary(coverImageLocalPath);
+  const coverImageUrl = coverImage?.secure_url || coverImage?.url;
 
-  if (!coverImage?.url) {
-    throw new ApiError(400, "Error while uploading cover image");
+  if (!coverImageUrl) {
+    throw new ApiError(500, "Error while uploading cover image");
   }
 
   const user = await User.findByIdAndUpdate(
     req.user?._id,
     {
       $set: {
-        coverImage: coverImage.url,
+        coverImage: coverImageUrl,
       },
     },
     { new: true }
