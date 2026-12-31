@@ -18,9 +18,10 @@ export async function getAllVideos(params = {}) {
 /**
  * Publish a new video (`multipart/form-data`: `title`, `description`, `videoFile`, `thumbnail`).
  */
-export async function publishVideo(formData, onUploadProgress) {
+export async function publishVideo(formData, onUploadProgress, signal) {
   const response = await apiClient.post(VIDEOS_URL, formData, {
     onUploadProgress,
+    signal,
   });
   return unwrapResponse(response);
 }
