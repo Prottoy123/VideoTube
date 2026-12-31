@@ -11,6 +11,7 @@ dotenv.config({
 // Node 19+ defaults https.globalAgent to keepAlive=true, which can trigger 499 Request Timeout
 // on multipart stream uploads to Cloudinary; use a dedicated non-keepAlive agent for uploads.
 const cloudinaryHttpsAgent = new https.Agent({ keepAlive: false });
+const CHUNKED_UPLOAD_THRESHOLD_BYTES = 20 * 1024 * 1024; // 20 MB
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -26,6 +27,27 @@ const removeLocalFile = (localFilePath) => {
     }
   } catch (cleanupError) {
     console.error("Failed to remove temp file:", cleanupError);
+  }
+};
+
+// clean up any temporary Multer files attached to a request
+const cleanupRequestFiles = (req) => {
+  if (!req) return;
+  if (req.file?.path) {
+    removeLocalFile(req.file.path);
+  }
+  if (req.files && typeof req.files === "object") {
+    const fileGroups = Array.isArray(req.files)
+      ? [req.files]
+      : Object.values(req.files);
+    for (const group of fileGroups) {
+      if (!Array.isArray(group)) continue;
+      for (const file of group) {
+        if (file?.path) {
+          removeLocalFile(file.path);
+        }
+      }
+    }
   }
 };
 
@@ -45,16 +67,38 @@ const extractCloudinaryPublicId = (fileUrl) => {
   return withoutVersion.replace(/\.[^/.]+$/, "");
 };
 
+const uploadLargePromise = (localFilePath, options) =>
+  new Promise((resolve, reject) => {
+    cloudinary.uploader.upload_large(localFilePath, options, (err, result) => {
+      if (err) {
+        reject(err);
+      } else {
+        resolve(result);
+      }
+    });
+  });
+
 const uploadOnCloudinary = async (localFilePath) => {
   try {
     if (!localFilePath) return null;
 
-    // upload the file to Cloudinary
-    const response = await cloudinary.uploader.upload(localFilePath, {
+    const fileSize = fs.existsSync(localFilePath)
+      ? fs.statSync(localFilePath).size
+      : 0;
+
+    const uploadOptions = {
       resource_type: "auto",
       agent: cloudinaryHttpsAgent,
       timeout: 120000,
-    });
+    };
+
+    const response =
+      fileSize > CHUNKED_UPLOAD_THRESHOLD_BYTES
+        ? await uploadLargePromise(localFilePath, {
+            ...uploadOptions,
+            chunk_size: CHUNKED_UPLOAD_THRESHOLD_BYTES,
+          })
+        : await cloudinary.uploader.upload(localFilePath, uploadOptions);
 
     return response;
   } catch (error) {
@@ -95,4 +139,10 @@ const deleteFromCloudinary = async (
   }
 };
 
-export { uploadOnCloudinary, deleteFromCloudinary, extractCloudinaryPublicId };
+export {
+  uploadOnCloudinary,
+  deleteFromCloudinary,
+  extractCloudinaryPublicId,
+  removeLocalFile,
+  cleanupRequestFiles,
+};

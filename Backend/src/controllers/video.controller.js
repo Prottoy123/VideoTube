@@ -131,6 +131,11 @@ const getAllVideos = asyncHandler(async (req, res) => {
       },
     },
     {
+      $match: {
+        owner: { $exists: true, $ne: null },
+      },
+    },
+    {
       $sort: {
         [sortField]: sortDirection,
       },
@@ -194,22 +199,48 @@ const publishAVideo = asyncHandler(async (req, res) => {
     uploadOnCloudinary(thumbnailLocalPath),
   ]);
 
-  if (!uploadVideo?.url) {
+  const videoUrl = uploadVideo?.secure_url || uploadVideo?.url;
+  const thumbnailUrl = uploadThumbnail?.secure_url || uploadThumbnail?.url;
+
+  if (!videoUrl) {
+    if (uploadThumbnail?.public_id) {
+      await deleteFromCloudinary(uploadThumbnail.public_id).catch(() => {});
+    }
     throw new ApiError(500, "Failed to upload video file");
   }
 
-  if (!uploadThumbnail?.url) {
+  if (!thumbnailUrl) {
+    if (uploadVideo?.public_id) {
+      await deleteFromCloudinary(uploadVideo.public_id, {
+        resource_type: "video",
+      }).catch(() => {});
+    }
     throw new ApiError(500, "Failed to upload thumbnail file");
   }
 
-  const video = await Video.create({
-    title: title.trim(),
-    description: description.trim(),
-    videoFile: uploadVideo.url,
-    thumbnail: uploadThumbnail.url,
-    duration: uploadVideo.duration || 0,
-    owner: req.user._id,
-  });
+  let video;
+  try {
+    video = await Video.create({
+      title: title.trim(),
+      description: description.trim(),
+      videoFile: videoUrl,
+      thumbnail: thumbnailUrl,
+      duration: uploadVideo.duration || 0,
+      owner: req.user._id,
+    });
+  } catch (createError) {
+    await Promise.all([
+      uploadVideo?.public_id
+        ? deleteFromCloudinary(uploadVideo.public_id, {
+            resource_type: "video",
+          }).catch(() => {})
+        : Promise.resolve(),
+      uploadThumbnail?.public_id
+        ? deleteFromCloudinary(uploadThumbnail.public_id).catch(() => {})
+        : Promise.resolve(),
+    ]);
+    throw createError;
+  }
 
   if (!video) {
     throw new ApiError(500, "Failed to publish video");
@@ -374,10 +405,11 @@ const updateVideo = asyncHandler(async (req, res) => {
 
   if (thumbnailLocalPath) {
     const uploadThumbnail = await uploadOnCloudinary(thumbnailLocalPath);
-    if (!uploadThumbnail?.url) {
+    const thumbnailUrl = uploadThumbnail?.secure_url || uploadThumbnail?.url;
+    if (!thumbnailUrl) {
       throw new ApiError(500, "Upload thumbnail failed");
     }
-    updateFields.thumbnail = uploadThumbnail.url;
+    updateFields.thumbnail = thumbnailUrl;
   }
 
   if (Object.keys(updateFields).length === 0) {
@@ -431,10 +463,16 @@ const deleteVideo = asyncHandler(async (req, res) => {
   const thumbnailPublicId = extractCloudinaryPublicId(foundVideo.thumbnail);
 
   if (videoPublicId) {
-    await deleteFromCloudinary(videoPublicId, { resource_type: "video" });
+    await deleteFromCloudinary(videoPublicId, { resource_type: "video" }).catch(
+      (err) => console.error("Failed to delete video from Cloudinary:", err)
+    );
   }
   if (thumbnailPublicId) {
-    await deleteFromCloudinary(thumbnailPublicId, { resource_type: "image" });
+    await deleteFromCloudinary(thumbnailPublicId, {
+      resource_type: "image",
+    }).catch((err) =>
+      console.error("Failed to delete thumbnail from Cloudinary:", err)
+    );
   }
 
   // find comment IDs so likes on deleted comments can also be cleaned up
