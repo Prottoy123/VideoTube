@@ -14,6 +14,8 @@ export function Modal({
   children,
   size = "md",
   closeOnBackdrop = true,
+  closeOnEscape = true,
+  disableClose = false,
 }) {
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -22,7 +24,7 @@ export function Modal({
     document.body.style.overflow = "hidden";
 
     function handleKeyDown(event) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && closeOnEscape && !disableClose) {
         onClose?.();
       }
     }
@@ -32,7 +34,7 @@ export function Modal({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, closeOnEscape, disableClose]);
 
   if (!isOpen) return null;
 
@@ -43,27 +45,30 @@ export function Modal({
       aria-modal="true"
       aria-label={title || "Dialog"}
       onClick={() => {
-        if (closeOnBackdrop) onClose?.();
+        if (closeOnBackdrop && !disableClose) onClose?.();
       }}
     >
       <div
-        className={`w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] ${SIZE_CLASSES[size] || SIZE_CLASSES.md}`}
+        className={`flex max-h-[calc(100vh-2rem)] w-full flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] ${SIZE_CLASSES[size] || SIZE_CLASSES.md}`}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <h2 className="text-base font-semibold text-[var(--text-primary)]">
             {title}
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            disabled={disableClose}
+            onClick={() => {
+              if (!disableClose) onClose?.();
+            }}
             aria-label="Close dialog"
-            className="cursor-pointer rounded-lg p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+            className="cursor-pointer rounded-lg p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="overflow-y-auto p-5">{children}</div>
       </div>
     </div>
   );
